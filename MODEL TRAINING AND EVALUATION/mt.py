@@ -1,8 +1,10 @@
+import joblib
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler, LabelEncoder
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.pipeline import Pipeline
 from sklearn.metrics import accuracy_score, classification_report
 
 # 1. Load engineerd data and split (exact same slpit previous steps)
@@ -25,30 +27,30 @@ preprocessor = ColumnTransformer(
     ]
 )
 
-X_train_processed = preprocessor.fit_transform(X_train)
-X_test_processed = preprocessor.transform(X_test)
+# 3. Combile preprocessor + RandomForest into one inified pipeline
+full_pipeline = Pipeline(steps=[
+    ('preprocessor', preprocessor),
+    ('classifier', RandomForestClassifier(n_estimators=100, random_state=42))
+])
 
-# 3. Encode target labels ('enterprise': 0, 'free':1, 'pro': 2, 'team': 3)
+# 4. Encode target labels
 label_encoder = LabelEncoder()
 y_train_encoded = label_encoder.fit_transform(y_train)
 y_test_encoded = label_encoder.transform(y_test)
 
-# 4. Initialize and train the Random Forest model (Step 6: Model Training)
-model = RandomForestClassifier(n_estimators=100, random_state=42)
-model.fit(X_train_processed, y_train_encoded)
+# 5. Train the entire pipeline on raw X_train
+full_pipeline.fit(X_train, y_train_encoded)
 
-# 5. Predict on the unseen test set (Step 7: Model Evaluation)
-y_pred = model.predict(X_test_processed)
+# 6. Evaluate on raw X_test (the pipeline scales & encodes automatically!)
+y_pred = full_pipeline.predict(X_test)
+print(f"Test Accuracy: {accuracy_score(y_test_encoded, y_pred) * 100:.2f}%")
 
-# 6. Print evaluation metrics and sample predictions
-print("--- Model Evaluation ---")
-print(f"Test Accuracy: {accuracy_score(y_test_encoded, y_pred) * 100:.2f}%\n")
+# 7. Save both trained pipeline and label_encoder to disk
+artifact = {
+    "pipeline": full_pipeline,
+    "label_encoder": label_encoder,
+    "max_joined_date": "2025-11-18"  # Saved so FastAPI can calculate tenure_days later
+}
 
-print("--- Classificatio Report ---")
-print(classification_report(y_test_encoded, y_pred, target_names=label_encoder.classes_, zero_division=0))
-
-# Convert first 5 numeric predictions back into readable plan names
-predicted_plans = label_encoder.inverse_transform(y_pred[:5])
-actual_plans = y_test.iloc[:5].values
-print("First 5 Predicted PLans:", predicted_plans)
-print("First 5 Actual Plans:   ", actual_plans)
+joblib.dump(artifact, "model_pipeline.joblib")
+print("Success! Saved trained pipeline to 'model_pipeline.joblib'.")
